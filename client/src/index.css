@@ -1,8 +1,307 @@
 @import "tailwindcss";
 
-@theme {
-    --color-custom-High: #c91818;
-    --color-custom-Medium: #e3f114;
-    --color-custom-Low: #19C918;
+/*
+  Stone and ink. Priority colors are the spec hues, shifted only where pill text
+  missed WCAG AA (4.5:1) on the card surface. One hex cannot clear 4.5:1 on both
+  #FBFAF7 and #1F1E1B, so medium is darkened in light mode and high/low are
+  lightened in dark mode. Ink and muted already pass on bg and surface.
+*/
+:root {
+  color-scheme: light;
+  --bg: #f3f1ec;
+  --surface: #fbfaf7;
+  --ink: #1d1c1a;
+  --muted: #6e695f;
+  --line: #e2ddd3;
+  --dot: #d9d3c7;
+  --priority-high: #b5522b;
+  --priority-medium: #8c6e25;
+  --priority-low: #5f7a5c;
+  --font-ui: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
 }
 
+.dark {
+  color-scheme: dark;
+  --bg: #161513;
+  --surface: #1f1e1b;
+  --ink: #ece8e1;
+  --muted: #9a948a;
+  --line: #2e2c28;
+  --dot: #2a2825;
+  --priority-high: #c37252;
+  --priority-medium: #b08a2e;
+  --priority-low: #758d73;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-dot: var(--dot);
+  --color-priority-high: var(--priority-high);
+  --color-priority-medium: var(--priority-medium);
+  --color-priority-low: var(--priority-low);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+  font-family: var(--font-ui);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 22px;
+}
+
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.nav-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.logo span {
+  font-family: var(--font-code);
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
+  margin-left: 6px;
+}
+
+.btn {
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 1;
+  border: 1px solid var(--ink);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lbl,
+.field label {
+  font-family: var(--font-code);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.handle {
+  color: var(--muted);
+  letter-spacing: -2px;
+  font-size: 13px;
+  user-select: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.bar {
+  width: 3px;
+  align-self: stretch;
+  border-radius: 2px;
+  flex: none;
+}
+
+.task-check {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background: transparent;
+  flex: none;
+  cursor: pointer;
+}
+
+.task-check:checked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.task-check:disabled {
+  cursor: progress;
+}
+
+.task-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.name {
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.name.done {
+  color: var(--muted);
+}
+
+.desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.pill {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid;
+  flex: none;
+}
+
+.empty,
+.banner {
+  margin: 0;
+  padding: 14px;
+  font-size: 14px;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.banner {
+  color: var(--priority-high);
+  border-bottom: 1px solid var(--line);
+}
+
+.form-body {
+  display: grid;
+  gap: 16px;
+  padding: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.field-error {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--priority-high);
+}
+
+@media (max-width: 640px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    margin-left: auto;
+  }
+}

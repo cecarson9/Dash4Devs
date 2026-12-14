@@ -6,6 +6,35 @@ That's where Dash4Devs comes in. Dash4Devs is meant to be an all-in-one dashboar
 
 Dash4Devs is made using the MERN stack with React + Vite and TailwindCSS v4.
 
+## Setup
+
+Use Node.js 22 or newer. `.nvmrc` pins the current Node.js LTS.
+
+```bash
+npm install
+cp server/.env.example server/.env
+```
+
+Edit `server/.env` and set `MONGODB_URI`. An Atlas free-tier cluster is enough. The app reads the database name from `MONGODB_URI`, or from `MONGODB_DB` when that is set, and otherwise uses `dash4devs`.
+
+```bash
+npm run dev
+```
+
+The client runs at <http://localhost:5173> and the server at <http://localhost:5050>. The Vite dev server proxies `/api` to the server.
+
+### Migrating existing tasks
+
+Earlier versions stored tasks in the `tasks` database and marked them with a `checked` field. This version stores tasks in `dash4devs` and uses `completed` instead. Old data still lives in the `tasks` database.
+
+To rename `checked` to `completed` on the documents in the database you point at:
+
+```bash
+npm run migrate:checked -w server
+```
+
+Set `MONGODB_DB=tasks` (or use a `MONGODB_URI` whose path is `tasks`) when you want that command to update the old database. The running app keeps using `dash4devs` unless you point it at a different database.
+
 ## Planned Features
 
 ### To-Do List

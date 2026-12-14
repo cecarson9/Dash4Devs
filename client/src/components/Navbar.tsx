@@ -1,0 +1,47 @@
+import { useEffect, useState } from "react";
+import { NavLink } from "react-router-dom";
+import { applyTheme, getPreferredTheme, storeTheme, THEME_STORAGE_KEY, type Theme } from "../theme";
+
+export default function Navbar() {
+  const [theme, setTheme] = useState<Theme>(() => getPreferredTheme());
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      if (stored === "dark" || stored === "light") return;
+      setTheme(media.matches ? "dark" : "light");
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  function toggleTheme() {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    storeTheme(next);
+    setTheme(next);
+  }
+
+  const nextLabel = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+
+  return (
+    <nav className="nav">
+      <NavLink to="/" className="logo">
+        Dash4Devs
+        <span>~/dashboard</span>
+      </NavLink>
+      <div className="nav-actions">
+        <button type="button" className="btn ghost" onClick={toggleTheme} aria-label={nextLabel}>
+          {theme === "dark" ? "light" : "dark"}
+        </button>
+        <NavLink to="/create" className="btn">
+          + task
+        </NavLink>
+      </div>
+    </nav>
+  );
+}
