@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
 import { createApp } from "./app.js";
 import { getConfig, type AppConfig } from "./config.js";
+import { connectDb } from "./db.js";
 
 function readConfig(): AppConfig {
   try {
@@ -14,7 +14,7 @@ function readConfig(): AppConfig {
 const config = readConfig();
 const app = createApp();
 
-await mongoose.connect(config.mongodbUri, { dbName: config.dbName });
+await connectDb();
 console.log(`Connected to MongoDB database "${config.dbName}"`);
 
 app.listen(config.port, () => {
