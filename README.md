@@ -35,6 +35,36 @@ npm run migrate:checked -w server
 
 Set `MONGODB_DB=tasks` (or use a `MONGODB_URI` whose path is `tasks`) when you want that command to update the old database. The running app keeps using `dash4devs` unless you point it at a different database.
 
+## Deploying to Vercel
+
+The repo is one Vercel project. The client build (`client/dist`) is the static site, and `api/index.ts` is a single Node.js function for the API. `vercel.json` installs from the repo root, builds the client, and rewrites `/api/:path*` to that function. Other paths that are not files fall back to `index.html`, so `/create` and `/edit/:id` load the Vite app. Node.js is pinned to `26.x` in the root `package.json` `engines` field (Vercel also supports `24.x` and `22.x`). That field is what selects the function runtime; `vercel.json` has no Node version key.
+
+Set these environment variables on the project. Do not commit them.
+
+| Target     | `MONGODB_DB`        |
+| ---------- | ------------------- |
+| Production | `dash4devs`         |
+| Preview    | `dash4devs_preview` |
+
+`MONGODB_URI` is the Atlas connection string. In Atlas Network Access, allow `0.0.0.0/0` so Vercel Functions can connect. Until the auth work in PR 2 lands, set Deployment Protection to **All Deployments** with **Vercel Authentication** so preview URLs are not public.
+
+To load example tasks into a preview database:
+
+```bash
+MONGODB_DB=dash4devs_preview npm run seed:preview -w server
+```
+
+The command inserts eight tasks with mixed priorities, some already completed. It exits without connecting unless `MONGODB_DB` ends with `_preview` or `MONGODB_URI` points at `localhost` or `127.0.0.1`.
+
+`npm run dev` is unchanged: the API listens on port 5050 and the Vite dev server proxies `/api`.
+
+```bash
+npm run dev -w server
+curl -sS http://localhost:5050/api/tasks
+```
+
+That curl hits the long-running server. `npm test` loads the Vercel entry `api/index.ts` against an in-memory MongoDB. The test requests `GET /api/tasks`, a rewritten `/api/index?path=tasks` URL, and checks that an unknown error is JSON with status 500. The same entry runs under Node with `node --import tsx`. `vercel dev` is optional.
+
 ## Planned Features
 
 ### To-Do List

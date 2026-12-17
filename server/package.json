@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "migrate:checked": "tsx src/scripts/migrate-checked.ts"
+    "migrate:checked": "tsx src/scripts/migrate-checked.ts",
+    "seed:preview": "tsx src/scripts/seed-preview.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",
