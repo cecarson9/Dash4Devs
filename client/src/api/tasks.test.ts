@@ -105,6 +105,18 @@ describe("tasks api", () => {
     await expect(getTask("missing")).rejects.toThrow("Server Error");
   });
 
+  it("sends the browser to /login when a task request is unauthorized", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ error: "Not signed in" }, 401)),
+    );
+
+    await expect(listTasks()).rejects.toThrow("Not signed in");
+    expect(assign).toHaveBeenCalledWith("/login");
+  });
+
   it("propagates a not-found message", async () => {
     vi.stubGlobal(
       "fetch",

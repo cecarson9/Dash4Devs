@@ -2,8 +2,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
+import AuthProvider from "./auth/AuthProvider";
+import RequireAuth from "./auth/RequireAuth";
 import Task from "./components/Task";
 import TaskList from "./components/TaskList";
+import Connections from "./pages/Connections";
+import Login from "./pages/Login";
 import "./index.css";
 
 const router = createBrowserRouter([
@@ -11,29 +15,15 @@ const router = createBrowserRouter([
     path: "/",
     element: <App />,
     children: [
+      { path: "login", element: <Login /> },
       {
-        path: "/",
-        element: <TaskList />,
-      },
-    ],
-  },
-  {
-    path: "/edit/:id",
-    element: <App />,
-    children: [
-      {
-        path: "/edit/:id",
-        element: <Task />,
-      },
-    ],
-  },
-  {
-    path: "/create",
-    element: <App />,
-    children: [
-      {
-        path: "/create",
-        element: <Task />,
+        element: <RequireAuth />,
+        children: [
+          { index: true, element: <TaskList /> },
+          { path: "create", element: <Task /> },
+          { path: "edit/:id", element: <Task /> },
+          { path: "settings/connections", element: <Connections /> },
+        ],
       },
     ],
   },
@@ -46,6 +36,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   </StrictMode>,
 );

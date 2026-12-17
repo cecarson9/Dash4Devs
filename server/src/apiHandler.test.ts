@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
-import request from "supertest";
+import { type Agent } from "supertest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { connectDb } from "./db.js";
 import { TaskModel } from "./models/Task.js";
 import { urlForExpress } from "./requestUrl.js";
+import { signInAs } from "./test/authAgent.js";
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
@@ -27,6 +29,7 @@ describe("urlForExpress", () => {
 describe("api handler", () => {
   let mongod: MongoMemoryServer;
   let handler: Handler;
+  let agent: Agent;
 
   beforeAll(async () => {
     mongod = await MongoMemoryServer.create();
@@ -38,6 +41,9 @@ describe("api handler", () => {
     mongoose.set("bufferCommands", false);
     const imported = await import("../../api/index.js");
     handler = imported.default;
+    await connectDb();
+    const signedIn = await signInAs(handler);
+    agent = signedIn.agent;
   });
 
   afterEach(async () => {
@@ -50,12 +56,12 @@ describe("api handler", () => {
   });
 
   it("serves GET /api/tasks from the database", async () => {
-    const created = await request(handler)
+    const created = await agent
       .post("/api/tasks")
       .send({ name: "Ship the preview", priority: "High" });
     expect(created.status).toBe(201);
 
-    const listed = await request(handler).get("/api/tasks");
+    const listed = await agent.get("/api/tasks");
     expect(listed.status).toBe(200);
     expect(listed.headers["content-type"]).toMatch(/application\/json/);
     expect(listed.body).toEqual([
@@ -67,13 +73,13 @@ describe("api handler", () => {
       }),
     ]);
 
-    const one = await request(handler).get(`/api/tasks/${created.body._id}`);
+    const one = await agent.get(`/api/tasks/${created.body._id}`);
     expect(one.status).toBe(200);
     expect(one.body.name).toBe("Ship the preview");
   });
 
   it("returns JSON rather than an HTML page for an unknown /api path", async () => {
-    const response = await request(handler).get("/api/does-not-exist");
+    const response = await agent.get("/api/does-not-exist");
     expect(response.status).toBe(404);
     expect(response.headers["content-type"]).toMatch(/application\/json/);
     expect(response.body).toEqual({ error: "Not found" });
@@ -81,16 +87,16 @@ describe("api handler", () => {
   });
 
   it("routes a rewritten /api/index?path= URL through the /api prefix", async () => {
-    const created = await request(handler)
+    const created = await agent
       .post("/api/tasks")
       .send({ name: "Nested", priority: "Low", completed: true });
     expect(created.status).toBe(201);
 
-    const listed = await request(handler).get("/api/index?path=tasks");
+    const listed = await agent.get("/api/index?path=tasks");
     expect(listed.status).toBe(200);
     expect(listed.body.map((task: { name: string }) => task.name)).toEqual(["Nested"]);
 
-    const one = await request(handler).get(`/api?path=tasks/${created.body._id}`);
+    const one = await agent.get(`/api?path=tasks/${created.body._id}`);
     expect(one.status).toBe(200);
     expect(one.body.name).toBe("Nested");
   });
@@ -98,8 +104,8 @@ describe("api handler", () => {
   it("reuses one Mongoose connection across requests", async () => {
     const connectSpy = vi.spyOn(mongoose, "connect");
     try {
-      const first = await request(handler).get("/api/tasks");
-      const second = await request(handler).get("/api/tasks");
+      const first = await agent.get("/api/tasks");
+      const second = await agent.get("/api/tasks");
       expect(first.status).toBe(200);
       expect(second.status).toBe(200);
       expect(connectSpy.mock.calls.length).toBeLessThanOrEqual(1);
@@ -114,7 +120,7 @@ describe("api handler", () => {
       .mockRejectedValueOnce(new Error("database exploded"));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const response = await request(handler).get("/api/tasks");
+      const response = await agent.get("/api/tasks");
       expect(response.status).toBe(500);
       expect(response.headers["content-type"]).toMatch(/application\/json/);
       expect(response.body).toEqual({ error: "Internal server error" });

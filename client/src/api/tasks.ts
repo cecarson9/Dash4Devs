@@ -39,9 +39,17 @@ async function readError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, details);
 }
 
+function redirectToLogin(status: number): void {
+  if (status !== 401 || typeof window === "undefined") return;
+  window.location.assign("/login");
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(path, init);
-  if (!response.ok) throw await readError(response);
+  const response = await fetch(path, { ...init, credentials: "same-origin" });
+  if (!response.ok) {
+    redirectToLogin(response.status);
+    throw await readError(response);
+  }
   return response;
 }
 
