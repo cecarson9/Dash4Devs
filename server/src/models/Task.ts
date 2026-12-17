@@ -10,6 +10,8 @@ export interface Task {
   description: string;
   completed: boolean;
   completedAt: Date | null;
+  /** Set for tasks created by a signed-in user. Older documents stay unowned. */
+  ownerId?: mongoose.Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -21,9 +23,24 @@ const taskSchema = new Schema<Task>(
     description: { type: String, default: "", maxlength: 2000 },
     completed: { type: Boolean, default: false },
     completedAt: { type: Date, default: null },
+    ownerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+      required: false,
+      // Queries filter on it. Responses keep the previous task shape.
+      select: false,
+    },
   },
   { timestamps: true },
 );
+
+taskSchema.set("toJSON", {
+  transform(_doc, ret: { ownerId?: unknown }) {
+    delete ret.ownerId;
+    return ret;
+  },
+});
 
 taskSchema.pre("save", function () {
   if (!this.isModified("completed") && !(this.isNew && this.completed)) return;

@@ -1,14 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
-import request from "supertest";
+import request, { type Agent } from "supertest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { Express } from "express";
 import { getConfig, resolveDbName } from "../config.js";
 import { TaskModel, renameCheckedToCompleted } from "../models/Task.js";
 import { createApp } from "../app.js";
+import { signInAs } from "../test/authAgent.js";
 
 let mongod: MongoMemoryServer;
 let app: Express;
+let agent: Agent;
+let userId: string;
 
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
@@ -21,6 +24,9 @@ beforeAll(async () => {
   const config = getConfig();
   await mongoose.connect(config.mongodbUri, { dbName: config.dbName });
   app = createApp();
+  const signedIn = await signInAs(app);
+  agent = signedIn.agent;
+  userId = signedIn.userId;
 });
 
 afterEach(async () => {
@@ -33,7 +39,7 @@ afterAll(async () => {
 });
 
 async function createTask(body: Record<string, unknown>) {
-  const response = await request(app).post("/api/tasks").send(body);
+  const response = await agent.post("/api/tasks").send(body);
   expect(response.status).toBe(201);
   return response.body as {
     _id: string;
@@ -105,21 +111,21 @@ describe("config", () => {
 
 describe("task routes", () => {
   it("returns an empty list", async () => {
-    const response = await request(app).get("/api/tasks");
+    const response = await agent.get("/api/tasks");
     expect(response.status).toBe(200);
     expect(response.body).toEqual([]);
   });
 
   it("allows only the configured client origin", async () => {
-    const allowed = await request(app).get("/api/tasks").set("Origin", "http://localhost:5173");
+    const allowed = await agent.get("/api/tasks").set("Origin", "http://localhost:5173");
     expect(allowed.headers["access-control-allow-origin"]).toBe("http://localhost:5173");
 
-    const blocked = await request(app).get("/api/tasks").set("Origin", "http://evil.example");
+    const blocked = await agent.get("/api/tasks").set("Origin", "http://evil.example");
     expect(blocked.headers["access-control-allow-origin"]).not.toBe("http://evil.example");
   });
 
   it("creates a task and applies defaults", async () => {
-    const response = await request(app).post("/api/tasks").send({
+    const response = await agent.post("/api/tasks").send({
       name: "  Write routes  ",
       priority: "High",
     });
@@ -149,16 +155,16 @@ describe("task routes", () => {
   });
 
   it("returns 400 when name is missing, blank, or too long", async () => {
-    const missing = await request(app).post("/api/tasks").send({ priority: "Low" });
+    const missing = await agent.post("/api/tasks").send({ priority: "Low" });
     expect(missing.status).toBe(400);
     expect(missing.body.error).toBe("Validation failed");
     expect(missing.body.details.name).toEqual(expect.any(String));
 
-    const blank = await request(app).post("/api/tasks").send({ name: "   ", priority: "Low" });
+    const blank = await agent.post("/api/tasks").send({ name: "   ", priority: "Low" });
     expect(blank.status).toBe(400);
     expect(blank.body.details.name).toEqual(expect.any(String));
 
-    const tooLong = await request(app)
+    const tooLong = await agent
       .post("/api/tasks")
       .send({ name: "n".repeat(201), priority: "Low" });
     expect(tooLong.status).toBe(400);
@@ -166,7 +172,7 @@ describe("task routes", () => {
   });
 
   it("returns 400 for a bad priority or an oversized description", async () => {
-    const priority = await request(app).post("/api/tasks").send({
+    const priority = await agent.post("/api/tasks").send({
       name: "Bad priority",
       priority: "Urgent",
     });
@@ -174,7 +180,7 @@ describe("task routes", () => {
     expect(priority.body.error).toBe("Validation failed");
     expect(priority.body.details.priority).toEqual(expect.any(String));
 
-    const description = await request(app)
+    const description = await agent
       .post("/api/tasks")
       .send({ name: "Long", priority: "Low", description: "d".repeat(2001) });
     expect(description.status).toBe(400);
@@ -184,17 +190,17 @@ describe("task routes", () => {
   it("gets a task by id and returns 404 or 400 otherwise", async () => {
     const created = await createTask({ name: "Find me", priority: "Low", description: "here" });
 
-    const found = await request(app).get(`/api/tasks/${created._id}`);
+    const found = await agent.get(`/api/tasks/${created._id}`);
     expect(found.status).toBe(200);
     expect(found.body.name).toBe("Find me");
 
-    const missing = await request(app).get(
+    const missing = await agent.get(
       `/api/tasks/${new mongoose.Types.ObjectId().toString()}`,
     );
     expect(missing.status).toBe(404);
     expect(missing.body).toEqual({ error: "Task not found" });
 
-    const invalid = await request(app).get("/api/tasks/not-an-id");
+    const invalid = await agent.get("/api/tasks/not-an-id");
     expect(invalid.status).toBe(400);
     expect(invalid.body).toEqual({ error: "Invalid id" });
   });
@@ -206,7 +212,7 @@ describe("task routes", () => {
       description: "original",
     });
 
-    const response = await request(app).patch(`/api/tasks/${created._id}`).send({
+    const response = await agent.patch(`/api/tasks/${created._id}`).send({
       priority: "Low",
     });
 
@@ -225,7 +231,7 @@ describe("task routes", () => {
       priority: "Medium",
       description: "same",
     });
-    const response = await request(app).patch(`/api/tasks/${created._id}`).send({});
+    const response = await agent.patch(`/api/tasks/${created._id}`).send({});
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({
       name: "Untouched",
@@ -235,7 +241,7 @@ describe("task routes", () => {
   });
 
   it("does not let a patch set completedAt or the legacy checked field", async () => {
-    const created = await request(app).post("/api/tasks").send({
+    const created = await agent.post("/api/tasks").send({
       name: "Done",
       priority: "High",
       completed: true,
@@ -246,7 +252,7 @@ describe("task routes", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 15));
 
-    const response = await request(app).patch(`/api/tasks/${created.body._id}`).send({
+    const response = await agent.patch(`/api/tasks/${created.body._id}`).send({
       description: "updated",
       completedAt: null,
       checked: false,
@@ -263,12 +269,12 @@ describe("task routes", () => {
     const created = await createTask({ name: "Toggle", priority: "Medium" });
     expect(created.completedAt).toBeNull();
 
-    const done = await request(app).patch(`/api/tasks/${created._id}`).send({ completed: true });
+    const done = await agent.patch(`/api/tasks/${created._id}`).send({ completed: true });
     expect(done.status).toBe(200);
     expect(done.body.completed).toBe(true);
     expect(Date.parse(done.body.completedAt)).not.toBeNaN();
 
-    const reopened = await request(app)
+    const reopened = await agent
       .patch(`/api/tasks/${created._id}`)
       .send({ completed: false });
     expect(reopened.status).toBe(200);
@@ -277,7 +283,7 @@ describe("task routes", () => {
   });
 
   it("sets completedAt when a task is created already completed", async () => {
-    const response = await request(app).post("/api/tasks").send({
+    const response = await agent.post("/api/tasks").send({
       name: "Start done",
       priority: "Low",
       completed: true,
@@ -290,75 +296,77 @@ describe("task routes", () => {
   it("returns 404 and 400 for patch and delete misses", async () => {
     const missingId = new mongoose.Types.ObjectId().toString();
 
-    const patchMissing = await request(app).patch(`/api/tasks/${missingId}`).send({ name: "Nope" });
+    const patchMissing = await agent.patch(`/api/tasks/${missingId}`).send({ name: "Nope" });
     expect(patchMissing.status).toBe(404);
     expect(patchMissing.body).toEqual({ error: "Task not found" });
 
-    const patchInvalid = await request(app).patch("/api/tasks/not-an-id").send({ name: "Nope" });
+    const patchInvalid = await agent.patch("/api/tasks/not-an-id").send({ name: "Nope" });
     expect(patchInvalid.status).toBe(400);
     expect(patchInvalid.body).toEqual({ error: "Invalid id" });
 
     const created = await createTask({ name: "Validate patch", priority: "High" });
-    const badPriority = await request(app)
+    const badPriority = await agent
       .patch(`/api/tasks/${created._id}`)
       .send({ priority: "Urgent" });
     expect(badPriority.status).toBe(400);
     expect(badPriority.body.details.priority).toEqual(expect.any(String));
 
-    const deleteMissing = await request(app).delete(`/api/tasks/${missingId}`);
+    const deleteMissing = await agent.delete(`/api/tasks/${missingId}`);
     expect(deleteMissing.status).toBe(404);
     expect(deleteMissing.body).toEqual({ error: "Task not found" });
 
-    const deleteInvalid = await request(app).delete("/api/tasks/not-an-id");
+    const deleteInvalid = await agent.delete("/api/tasks/not-an-id");
     expect(deleteInvalid.status).toBe(400);
     expect(deleteInvalid.body).toEqual({ error: "Invalid id" });
   });
 
   it("deletes a task with 204 and no body", async () => {
     const created = await createTask({ name: "Remove", priority: "Low" });
-    const response = await request(app).delete(`/api/tasks/${created._id}`);
+    const response = await agent.delete(`/api/tasks/${created._id}`);
     expect(response.status).toBe(204);
     expect(response.text).toBe("");
 
-    const missing = await request(app).get(`/api/tasks/${created._id}`);
+    const missing = await agent.get(`/api/tasks/${created._id}`);
     expect(missing.status).toBe(404);
   });
 
   it("sorts by completed, then priority, then createdAt", async () => {
-    await TaskModel.create([
-      {
-        name: "low-open",
-        priority: "Low",
-        completed: false,
-        createdAt: new Date("2026-01-04T00:00:00.000Z"),
-      },
-      {
-        name: "high-open-later",
-        priority: "High",
-        completed: false,
-        createdAt: new Date("2026-01-03T00:00:00.000Z"),
-      },
-      {
-        name: "high-open-earlier",
-        priority: "High",
-        completed: false,
-        createdAt: new Date("2026-01-01T00:00:00.000Z"),
-      },
-      {
-        name: "medium-open",
-        priority: "Medium",
-        completed: false,
-        createdAt: new Date("2026-01-02T00:00:00.000Z"),
-      },
-      {
-        name: "high-done",
-        priority: "High",
-        completed: true,
-        createdAt: new Date("2026-01-01T00:00:00.000Z"),
-      },
-    ]);
+    await TaskModel.create(
+      [
+        {
+          name: "low-open",
+          priority: "Low" as const,
+          completed: false,
+          createdAt: new Date("2026-01-04T00:00:00.000Z"),
+        },
+        {
+          name: "high-open-later",
+          priority: "High" as const,
+          completed: false,
+          createdAt: new Date("2026-01-03T00:00:00.000Z"),
+        },
+        {
+          name: "high-open-earlier",
+          priority: "High" as const,
+          completed: false,
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        },
+        {
+          name: "medium-open",
+          priority: "Medium" as const,
+          completed: false,
+          createdAt: new Date("2026-01-02T00:00:00.000Z"),
+        },
+        {
+          name: "high-done",
+          priority: "High" as const,
+          completed: true,
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        },
+      ].map((task) => ({ ...task, ownerId: userId })),
+    );
 
-    const response = await request(app).get("/api/tasks");
+    const response = await agent.get("/api/tasks");
     expect(response.status).toBe(200);
     expect(response.body.map((task: { name: string }) => task.name)).toEqual([
       "high-open-earlier",
@@ -375,7 +383,7 @@ describe("task routes", () => {
       .mockRejectedValueOnce(new Error("database exploded"));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const response = await request(app).get("/api/tasks");
+      const response = await agent.get("/api/tasks");
       expect(response.status).toBe(500);
       expect(response.body).toEqual({ error: "Internal server error" });
       expect(JSON.stringify(response.body)).not.toContain("database exploded");
@@ -407,5 +415,66 @@ describe("checked migration", () => {
     expect(byName.get("was-open")).not.toHaveProperty("checked");
     expect(byName.get("already")).toMatchObject({ completed: true });
     expect(byName.get("already")).not.toHaveProperty("checked");
+  });
+});
+
+describe("task ownership", () => {
+  it("rejects anonymous task requests", async () => {
+    const listed = await request(app).get("/api/tasks");
+    expect(listed.status).toBe(401);
+    expect(listed.body).toEqual({ error: "Not signed in" });
+
+    const created = await request(app).post("/api/tasks").send({ name: "Nope", priority: "Low" });
+    expect(created.status).toBe(401);
+    expect(created.body).toEqual({ error: "Not signed in" });
+
+    const id = new mongoose.Types.ObjectId().toString();
+    const patched = await request(app).patch(`/api/tasks/${id}`).send({ name: "Nope" });
+    expect(patched.status).toBe(401);
+    const removed = await request(app).delete(`/api/tasks/${id}`);
+    expect(removed.status).toBe(401);
+  });
+
+  it("hides another user's tasks and unowned tasks, and ignores ownerId in the body", async () => {
+    const other = await signInAs(app, { displayName: "Other" });
+    const theirs = await other.agent.post("/api/tasks").send({ name: "Theirs", priority: "High" });
+    expect(theirs.status).toBe(201);
+
+    const orphan = await TaskModel.create({ name: "Orphan", priority: "Low" });
+
+    const list = await agent.get("/api/tasks");
+    expect(list.status).toBe(200);
+    expect(list.body.map((task: { name: string }) => task.name)).not.toContain("Theirs");
+    expect(list.body.map((task: { name: string }) => task.name)).not.toContain("Orphan");
+
+    const read = await agent.get(`/api/tasks/${theirs.body._id}`);
+    expect(read.status).toBe(404);
+    expect(read.body).toEqual({ error: "Task not found" });
+
+    const readOrphan = await agent.get(`/api/tasks/${orphan.id}`);
+    expect(readOrphan.status).toBe(404);
+    expect(readOrphan.body).toEqual({ error: "Task not found" });
+
+    const patched = await agent.patch(`/api/tasks/${theirs.body._id}`).send({ name: "Stolen" });
+    expect(patched.status).toBe(404);
+    expect(patched.body).toEqual({ error: "Task not found" });
+
+    const removed = await agent.delete(`/api/tasks/${theirs.body._id}`);
+    expect(removed.status).toBe(404);
+    expect(removed.body).toEqual({ error: "Task not found" });
+
+    const still = await other.agent.get(`/api/tasks/${theirs.body._id}`);
+    expect(still.status).toBe(200);
+    expect(still.body.name).toBe("Theirs");
+
+    const created = await agent.post("/api/tasks").send({
+      name: "Mine",
+      priority: "Low",
+      ownerId: other.userId,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.ownerId).toBeUndefined();
+    const stored = await TaskModel.findById(created.body._id).select("+ownerId");
+    expect(String(stored?.ownerId)).toBe(userId);
   });
 });
