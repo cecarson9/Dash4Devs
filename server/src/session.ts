@@ -61,8 +61,9 @@ export function getSessionStore(): MongoStore {
   }
 
   const { dbName } = getConfig();
-  const store = MongoStore.create({
-    clientPromise: connectDb().then((connected) => {
+  const holder: { store?: MongoStore } = {};
+  const clientPromise = connectDb()
+    .then((connected) => {
       const client = connected.connection.getClient();
       cache().client = client;
       // Mongoose bundles its own mongodb driver. connect-mongo types a
@@ -70,10 +71,22 @@ export function getSessionStore(): MongoStore {
       return client as unknown as Awaited<
         NonNullable<Parameters<typeof MongoStore.create>[0]["clientPromise"]>
       >;
-    }),
+    })
+    .catch((error: unknown) => {
+      // A failed cold start must not leave this store cached with no client.
+      const current = cache();
+      if (current.store === holder.store) {
+        current.store = undefined;
+        current.client = undefined;
+      }
+      throw error;
+    });
+  const store = MongoStore.create({
+    clientPromise,
     dbName,
     collectionName: "sessions",
   });
+  holder.store = store;
   slot.store = store;
   slot.client = undefined;
   return store;

@@ -51,9 +51,11 @@ export default function Navbar() {
         <button type="button" className="btn ghost" onClick={toggleTheme} aria-label={nextLabel}>
           {theme === "dark" ? "light" : "dark"}
         </button>
-        <NavLink to="/create" className="btn">
-          + task
-        </NavLink>
+        {user ? (
+          <NavLink to="/create" className="btn">
+            + task
+          </NavLink>
+        ) : null}
       </div>
     </nav>
   );

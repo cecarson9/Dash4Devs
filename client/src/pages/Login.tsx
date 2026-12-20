@@ -3,7 +3,7 @@ import { useAuth } from "../auth/auth-context";
 import { authErrorMessage } from "../auth/messages";
 
 export default function Login() {
-  const { user, loading, providers, error } = useAuth();
+  const { user, loading, providers } = useAuth();
   const [params] = useSearchParams();
   const message = authErrorMessage(params.get("error"));
 
@@ -24,11 +24,6 @@ export default function Login() {
         {message ? (
           <p className="banner" role="alert">
             {message}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="banner" role="alert">
-            {error}
           </p>
         ) : null}
         <ProviderButton

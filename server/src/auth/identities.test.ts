@@ -50,6 +50,28 @@ describe("identity rules", () => {
     expect(await UserModel.countDocuments()).toBe(1);
   });
 
+  it("does not treat a provider id on a different identity as the same account", async () => {
+    const owner = await UserModel.create({
+      displayName: "User A",
+      identities: [
+        { provider: "github", providerId: "id-1", linkedAt: new Date() },
+        { provider: "google", providerId: "id-2", linkedAt: new Date() },
+      ],
+    });
+
+    const signedIn = await signInWithIdentity({
+      provider: "github",
+      providerId: "id-2",
+      displayName: "User B",
+    });
+
+    expect(signedIn.id).not.toBe(owner.id);
+    expect(await UserModel.countDocuments()).toBe(2);
+    expect(signedIn.identities).toEqual([
+      expect.objectContaining({ provider: "github" }),
+    ]);
+  });
+
   it("does not merge two providers that share an email", async () => {
     const github = await signInWithIdentity({
       provider: "github",

@@ -27,29 +27,30 @@ export async function saveProviderToken(input: StoredProviderToken): Promise<voi
     const key = loadTokenKey(getConfig().tokenEncryptionKey);
     const aad = tokenAad(input.userId, input.provider);
     const access = encryptToken(input.accessToken, aad, key);
-    const update: Record<string, unknown> = {
+    const set: Record<string, unknown> = {
       accessToken: access.stored,
       scopes: input.scopes,
       keyVersion: access.keyVersion,
     };
     if (input.refreshToken) {
-      update.refreshToken = encryptToken(input.refreshToken, aad, key).stored;
+      set.refreshToken = encryptToken(input.refreshToken, aad, key).stored;
     }
+    const update: { $set: Record<string, unknown>; $unset?: { expiresAt: "" } } = { $set: set };
     if (input.expiresAt) {
-      update.expiresAt = input.expiresAt;
+      set.expiresAt = input.expiresAt;
+    } else {
+      // A later token with no expiry must not keep the previous expiry.
+      update.$unset = { expiresAt: "" };
     }
     try {
       await ConnectionModel.findOneAndUpdate(
         { userId: input.userId, provider: input.provider },
-        { $set: update },
+        update,
         { upsert: true },
       );
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
-      await ConnectionModel.findOneAndUpdate(
-        { userId: input.userId, provider: input.provider },
-        { $set: update },
-      );
+      await ConnectionModel.findOneAndUpdate({ userId: input.userId, provider: input.provider }, update);
     }
   } catch (error) {
     console.error(
@@ -66,7 +67,7 @@ function safeErrorName(error: unknown, secrets: string[]): string {
   const name = error instanceof Error ? error.name : "Error";
   const message = error instanceof Error ? error.message : "";
   if (secrets.some((secret) => message.includes(secret))) return name;
-  return name;
+  return message ? `${name}: ${message}` : name;
 }
 
 /** Decrypted access token for a future server-side proxy. Null when none is stored. */

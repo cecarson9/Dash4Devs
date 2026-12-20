@@ -99,7 +99,7 @@ Callback URLs to register on the OAuth apps:
 | Local | `http://localhost:5173/api/auth/<provider>/callback` |
 | Preview | `https://<preview alias>/api/auth/<provider>/callback` |
 
-`<provider>` is `github` or `google`. Local callbacks go through the Vite proxy, so the session cookie is set for `localhost:5173` (the page) rather than port 5050. `<preview alias>` is a placeholder for the fixed preview hostname Chris will fill in.
+`<provider>` is `github` or `google`. Local callbacks go through the Vite proxy, so the session cookie is set for `localhost:5173` (the page) rather than port 5050. `<preview alias>` is a placeholder for your fixed preview hostname.
 
 ### GitHub
 

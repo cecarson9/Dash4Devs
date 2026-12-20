@@ -24,6 +24,9 @@ describe("token encryption", () => {
 
     const again = encryptToken(plaintext, aad, key);
     expect(again.stored).not.toBe(encrypted.stored);
+
+    const empty = encryptToken("", aad, key);
+    expect(decryptToken(empty.stored, aad, key)).toBe("");
   });
 
   it("rejects a tampered ciphertext, tag, or IV", () => {

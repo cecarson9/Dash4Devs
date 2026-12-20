@@ -53,7 +53,7 @@ export function encryptToken(plaintext: string, aad: string, key: Buffer): Encry
 /** Throws on tamper, a wrong key, a wrong AAD, a bad shape, or an unknown key version. */
 export function decryptToken(stored: string, aad: string, key: Buffer): string {
   const match =
-    /^v(\d+)\.([A-Za-z0-9+/]+={0,2})\.([A-Za-z0-9+/]+={0,2})\.([A-Za-z0-9+/]+={0,2})$/.exec(
+    /^v(\d+)\.([A-Za-z0-9+/]+={0,2})\.([A-Za-z0-9+/]+={0,2})\.([A-Za-z0-9+/]*={0,2})$/.exec(
       stored,
     );
   if (!match) {

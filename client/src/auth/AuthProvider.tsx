@@ -31,10 +31,15 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
-    } finally {
-      setUser(null);
-      window.location.assign("/login");
+    } catch (err: unknown) {
+      // Stay signed in. A failed logout leaves the server session active, and
+      // /login would send the user straight back.
+      setError(err instanceof Error ? err.message : "Could not sign out");
+      return;
     }
+    setUser(null);
+    setError(null);
+    window.location.assign("/login");
   }, []);
 
   const value = useMemo(

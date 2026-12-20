@@ -32,7 +32,14 @@ const userSchema = new Schema<UserAttrs>(
   {
     displayName: { type: String, required: true, trim: true, maxlength: 200 },
     avatarUrl: { type: String },
-    identities: { type: [identitySchema], required: true },
+    identities: {
+      type: [identitySchema],
+      required: true,
+      validate: {
+        validator: (value: unknown) => Array.isArray(value) && value.length > 0,
+        message: "A user must have at least one identity.",
+      },
+    },
   },
   { timestamps: true, collection: "users" },
 );

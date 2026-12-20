@@ -74,7 +74,7 @@ export default function Connections() {
                 <button
                   type="button"
                   className="btn ghost"
-                  disabled={lastIdentity || busy === provider}
+                  disabled={lastIdentity || busy !== null}
                   onClick={() => {
                     void unlink(provider);
                   }}
@@ -82,9 +82,11 @@ export default function Connections() {
                   Unlink
                 </button>
               ) : available ? (
-                <a className="btn" href={`/api/auth/${provider}/link`}>
-                  Link
-                </a>
+                <form method="post" action={`/api/auth/${provider}/link`}>
+                  <button type="submit" className="btn">
+                    Link
+                  </button>
+                </form>
               ) : (
                 <button type="button" className="btn" disabled>
                   Link

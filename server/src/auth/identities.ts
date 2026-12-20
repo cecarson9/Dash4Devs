@@ -1,5 +1,6 @@
 import { ConnectionModel } from "../models/Connection.js";
-import { UserModel, type UserDocument } from "../models/User.js";
+import { UserModel } from "../models/User.js";
+import { toPublicUser } from "./publicUser.js";
 import type { Provider, PublicUser } from "./types.js";
 
 export interface ProviderProfile {
@@ -11,8 +12,6 @@ export interface ProviderProfile {
   displayName?: string;
   avatarUrl?: string;
 }
-
-type UserRecord = UserDocument;
 
 export type LinkResult =
   | { ok: true; user: PublicUser }
@@ -50,9 +49,12 @@ function identityFrom(profile: ProviderProfile) {
 }
 
 async function findByIdentity(profile: Pick<ProviderProfile, "provider" | "providerId">) {
+  // $elemMatch keeps provider and providerId on the same identity. Separate
+  // dotted conditions can match two different elements of the array.
   return UserModel.findOne({
-    "identities.provider": profile.provider,
-    "identities.providerId": profile.providerId,
+    identities: {
+      $elemMatch: { provider: profile.provider, providerId: profile.providerId },
+    },
   });
 }
 
@@ -63,7 +65,7 @@ async function findByIdentity(profile: Pick<ProviderProfile, "provider" | "provi
  */
 export async function signInWithIdentity(profile: ProviderProfile): Promise<PublicUser> {
   const existing = await findByIdentity(profile);
-  if (existing) return present(existing);
+  if (existing) return toPublicUser(existing);
 
   try {
     const created = await UserModel.create({
@@ -71,11 +73,11 @@ export async function signInWithIdentity(profile: ProviderProfile): Promise<Publ
       avatarUrl: profile.avatarUrl,
       identities: [identityFrom(profile)],
     });
-    return present(created);
+    return toPublicUser(created);
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     const raced = await findByIdentity(profile);
-    if (raced) return present(raced);
+    if (raced) return toPublicUser(raced);
     throw error;
   }
 }
@@ -89,7 +91,7 @@ export async function signInWithIdentity(profile: ProviderProfile): Promise<Publ
 export async function linkIdentity(userId: string, profile: ProviderProfile): Promise<LinkResult> {
   const owner = await findByIdentity(profile);
   if (owner) {
-    if (sameUser(owner, userId)) return { ok: true, user: present(owner) };
+    if (sameUser(owner, userId)) return { ok: true, user: toPublicUser(owner) };
     return { ok: false, code: "identity_in_use" };
   }
 
@@ -108,45 +110,39 @@ export async function linkIdentity(userId: string, profile: ProviderProfile): Pr
 
   try {
     await current.save();
-    return { ok: true, user: present(current) };
+    return { ok: true, user: toPublicUser(current) };
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     const raced = await findByIdentity(profile);
-    if (raced && sameUser(raced, userId)) return { ok: true, user: present(raced) };
+    if (raced && sameUser(raced, userId)) return { ok: true, user: toPublicUser(raced) };
     if (raced) return { ok: false, code: "identity_in_use" };
     throw error;
   }
 }
 
-function present(user: UserRecord): PublicUser {
-  return {
-    id: user.id,
-    displayName: user.displayName,
-    avatarUrl: user.avatarUrl?.trim() ? user.avatarUrl : null,
-    identities: user.identities.map((identity) => ({
-      provider: identity.provider,
-      ...(identity.email ? { email: identity.email } : {}),
-      ...(identity.username ? { username: identity.username } : {}),
-      linkedAt: identity.linkedAt.toISOString(),
-    })),
-  };
-}
-
-/** Removes the identity and that provider's Connection. The last identity stays. */
+/**
+ * Removes the identity and that provider's Connection. The last identity stays.
+ * The update requires a second identity, so two concurrent unlinks cannot both
+ * succeed and leave the user with none.
+ */
 export async function unlinkIdentity(userId: string, provider: Provider): Promise<UnlinkResult> {
+  const updated = await UserModel.findOneAndUpdate(
+    {
+      _id: userId,
+      "identities.1": { $exists: true },
+      "identities.provider": provider,
+    },
+    { $pull: { identities: { provider } } },
+    { returnDocument: "after" },
+  );
+  if (updated) {
+    await ConnectionModel.deleteOne({ userId: updated._id, provider });
+    return { ok: true };
+  }
+
   const user = await UserModel.findById(userId);
   if (!user) return { ok: false, code: "not_found" };
-
-  const remaining = user.identities.filter((identity) => identity.provider !== provider);
-  if (remaining.length === user.identities.length) {
-    return { ok: false, code: "not_found" };
-  }
-  if (remaining.length === 0) {
-    return { ok: false, code: "last_identity" };
-  }
-
-  user.set("identities", remaining);
-  await user.save();
-  await ConnectionModel.deleteOne({ userId: user._id, provider });
-  return { ok: true };
+  const hasProvider = user.identities.some((identity) => identity.provider === provider);
+  if (!hasProvider) return { ok: false, code: "not_found" };
+  return { ok: false, code: "last_identity" };
 }

@@ -117,7 +117,7 @@ afterAll(async () => {
 
 async function start(agent: request.Agent, provider: Provider, link = false) {
   const path = link ? `/api/auth/${provider}/link` : `/api/auth/${provider}`;
-  const response = await agent.get(path);
+  const response = link ? await agent.post(path) : await agent.get(path);
   expect(response.status).toBe(302);
   const location = String(response.headers.location);
   const state = new URL(location).searchParams.get("state") ?? "";
@@ -223,9 +223,19 @@ describe("auth routes", () => {
   });
 
   it("requires a session to start linking", async () => {
-    const response = await request(app).get("/api/auth/google/link");
+    const response = await request(app).post("/api/auth/google/link");
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: "Not signed in" });
+
+    const signedIn = await signInAs(app, { displayName: "Linker" });
+    const getLink = await signedIn.agent.get("/api/auth/google/link");
+    expect(getLink.status).toBe(404);
+
+    const crossOrigin = await signedIn.agent
+      .post("/api/auth/google/link")
+      .set("Origin", "https://evil.example");
+    expect(crossOrigin.status).toBe(403);
+    expect(crossOrigin.body).toEqual({ error: "Forbidden" });
   });
 
   it("links a new provider and refuses an identity or provider that is already used", async () => {
@@ -323,7 +333,7 @@ describe("auth routes", () => {
       const response = await request(app).get("/api/auth/google");
       expect(response.status).toBe(503);
       expect(response.body).toEqual({ error: "Google sign-in is not configured" });
-      const link = await request(app).get("/api/auth/google/link");
+      const link = await request(app).post("/api/auth/google/link");
       expect(link.status).toBe(503);
       expect(link.body).toEqual({ error: "Google sign-in is not configured" });
     } finally {

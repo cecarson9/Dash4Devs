@@ -3,6 +3,7 @@ import { Strategy as GitHubStrategy } from "passport-github2";
 import type { StrategyOptionsWithRequest as GitHubOptions } from "passport-github2";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import type { Request } from "express";
+import mongoose from "mongoose";
 import { getConfig } from "../config.js";
 import { UserModel } from "../models/User.js";
 import { toPublicUser } from "./publicUser.js";
@@ -69,7 +70,7 @@ async function loadUser(
   id: unknown,
   done: (err: unknown, user?: Express.User | false) => void,
 ): Promise<void> {
-  if (typeof id !== "string" || id.length === 0) {
+  if (typeof id !== "string" || !mongoose.isValidObjectId(id)) {
     done(null, false);
     return;
   }
@@ -103,6 +104,8 @@ function registerStrategies(): void {
       userAgent: "Dash4Devs",
     } as unknown as GitHubOptions;
     passport.use(new GitHubStrategy(options, verify("github", GITHUB_SCOPES)));
+  } else {
+    passport.unuse("github");
   }
   if (config.google) {
     passport.use(
@@ -119,6 +122,8 @@ function registerStrategies(): void {
         verify("google", GOOGLE_SCOPES),
       ),
     );
+  } else {
+    passport.unuse("google");
   }
 }
 

@@ -19,8 +19,8 @@ type AuthErrorCode =
 
 router.get("/github", begin("github", "login"));
 router.get("/google", begin("google", "login"));
-router.get("/github/link", begin("github", "link"));
-router.get("/google/link", begin("google", "link"));
+router.post("/github/link", begin("github", "link"));
+router.post("/google/link", begin("google", "link"));
 router.get("/github/callback", callback("github"));
 router.get("/google/callback", callback("google"));
 
@@ -85,8 +85,8 @@ function begin(provider: Provider, mode: "login" | "link") {
         res.status(401).json({ error: "Not signed in" });
         return;
       }
-      // A third-party page can open this GET. The callback links only when the
-      // session user is still this id.
+      // Link starts with POST so csrfOrigin can reject a cross-site form.
+      // The callback still links only when the session user is this id.
       req.session.authLink = { mode: "link", userId: req.user.id };
     } else {
       delete req.session.authLink;
@@ -157,6 +157,9 @@ async function finish(
     });
 
     await login(req, user);
+    // Passport saves the regenerated session, and this save makes the write
+    // finish before the browser follows the redirect to GET /api/auth/me.
+    await saveSession(req);
     res.redirect(302, mode === "link" ? "/settings/connections" : "/");
   } catch (error) {
     logOAuthFailure(provider, error);
@@ -222,8 +225,32 @@ function infoMessage(info: unknown): string {
 
 function logOAuthFailure(provider: Provider, error: unknown): void {
   if (!error) return;
-  const name = error instanceof Error ? error.name : "Error";
-  console.error(`OAuth ${provider} callback failed: ${name}`);
+  console.error(`OAuth ${provider} callback failed: ${describeOAuthError(error)}`);
+}
+
+function describeOAuthError(error: unknown): string {
+  if (!(error instanceof Error)) return "Error";
+  const parts = [error.name];
+  if (error.message) parts.push(redactSecrets(error.message));
+  const status = errorField(error, "status");
+  if (status) parts.push(`status=${status}`);
+  const code = errorField(error, "code");
+  if (code) parts.push(`code=${code}`);
+  return parts.join(" ");
+}
+
+function errorField(error: Error, key: "status" | "code"): string | null {
+  if (!(key in error)) return null;
+  const value = (error as Error & { status?: unknown; code?: unknown })[key];
+  if (typeof value === "number" || typeof value === "string") return String(value);
+  return null;
+}
+
+function redactSecrets(message: string): string {
+  return message.replace(
+    /\b(access_token|refresh_token|id_token|client_secret|code)=([^\s&]+)/gi,
+    "$1=[redacted]",
+  );
 }
 
 function providerConfigured(provider: Provider): boolean {

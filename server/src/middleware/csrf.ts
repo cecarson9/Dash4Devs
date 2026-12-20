@@ -15,7 +15,7 @@ export function csrfOrigin(req: Request, res: Response, next: NextFunction): voi
     return;
   }
   const path = (req.originalUrl.split("?")[0] ?? "").replace(/\/+$/, "") || "/";
-  if (!path.startsWith("/api")) {
+  if (path !== "/api" && !path.startsWith("/api/")) {
     next();
     return;
   }
@@ -26,7 +26,7 @@ export function csrfOrigin(req: Request, res: Response, next: NextFunction): voi
   }
   const presented = originOf(header);
   const own = requestOrigin(req);
-  const allowed = getConfig().appBaseUrl;
+  const allowed = originOf(getConfig().appBaseUrl);
   if (presented && (presented === allowed || (own !== null && presented === own))) {
     next();
     return;
