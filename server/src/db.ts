@@ -24,7 +24,14 @@ function cache(): MongooseCache {
 export function connectDb(): Promise<typeof mongoose> {
   const slot = cache();
   const state = mongoose.connection.readyState;
-  if (slot.promise && (slot.inflight || state === 1 || state === 2)) {
+  // Tests open the default connection with mongoose.connect before createApp.
+  // Reuse that client instead of calling connect again.
+  if (state === 1) {
+    slot.inflight = false;
+    slot.promise ??= Promise.resolve(mongoose);
+    return slot.promise;
+  }
+  if (slot.promise && (slot.inflight || state === 2)) {
     return slot.promise;
   }
 
